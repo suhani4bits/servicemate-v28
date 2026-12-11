@@ -81,6 +81,7 @@ def test_changed_preference_replaces_old(memory):
     assert normalize_key("Shared Home Address") == "home_address"
 
 
+# Task 6 test: Verify that one member cannot retrieve another member's private facts.
 def test_private_facts_stay_private(memory, agent, say):
     text = say("What do you remember about me?", member="MEM_B")["reply"]
     assert "Vikram" in text and "WhatsApp" not in text

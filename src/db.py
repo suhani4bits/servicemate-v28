@@ -20,6 +20,8 @@ def init_db(db_path: str = DB_PATH, reset: bool = False) -> None:
     conn = get_connection(db_path)
     cur = conn.cursor()
 
+    # Task 6: Household records and pets use account IDs, while bookings also record the individual member.
+    # The schema stores shared/private memory scope; retrieval queries enforce the visibility filter.
     cur.executescript(
         """
         CREATE TABLE IF NOT EXISTS family_accounts (

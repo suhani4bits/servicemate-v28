@@ -2,6 +2,7 @@ from typing import List, Literal, Optional
 from pydantic import BaseModel, Field
 
 
+# Task 3(a): Optional fields allow incomplete requests to be represented before required arguments are checked.
 class ToolArgs(BaseModel):
     pet_name: Optional[str] = None
     service_type: Optional[str] = None
@@ -11,6 +12,7 @@ class ToolArgs(BaseModel):
     addon_notes: Optional[str] = None
 
 
+# Task 3(a): The structured output restricts tool names to the supported operations; execution still requires code-level checks.
 class AgentTurnOutput(BaseModel):
     thought: str = Field(..., description="Step-by-step reasoning about user intent, memory, and next action.")
     route: Literal["faq_static", "single_lookup", "react_agent", "out_of_scope"]

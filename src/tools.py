@@ -28,10 +28,12 @@ def date_problem(date_str: Optional[str], session_date: Optional[str]) -> Option
 # Task 6 Own Improvement: Automated Breed/Weight Grooming Duration & Coat Advisor
 # Task 6 - Own improvement: derive slot duration from size/service and suggest coat-specific add-ons.
 def recommend_grooming_requirements(size_category: str, coat_type: str, service_type: str) -> Dict[str, Any]:
+    # Task 6: Large pets or longer services require two hours; other combinations normally require one hour.
     required_mins = 120 if (size_category == "Large" or service_type in {"Full Groom", "De-shedding"}) else 60
     if service_type == "Express Nail Trim" and size_category != "Large":
         required_mins = 60
 
+    # Task 6: Choose coat-specific add-ons independently of the duration rule.
     recommended_addon = "None"
     if coat_type == "Double-Coat":
         recommended_addon = "Undercoat De-shedding Brush-out"
@@ -136,6 +138,7 @@ class GroomingTools:
         problem = date_problem(slot["slot_date"], session_date)
         if problem:
             return {"status": "RULE_REFUSED", "message": f"Cannot book slot {slot_id}: {problem}"}, {}
+        # Task 3(a): Compare vaccination validity with the appointment date, not merely the current date.
         if pet["vaccination_valid_until"] < slot["slot_date"]:      # pet rule before slot availability
             return {"status": "RULE_REFUSED", "message": (
                 f"Cannot book grooming for {pet['name']}: vaccination expired on {pet['vaccination_valid_until']} "
@@ -147,6 +150,7 @@ class GroomingTools:
             return {"status": "RULE_REFUSED", "message": (
                 f"Slot {slot_id} is only {slot['duration_mins']} mins, but {pet['name']} ({pet['size_category']}) "
                 f"requires at least {advice['required_duration_mins']} mins for {service_type}.")}, {}
+        # Task 6: Preserve an explicitly supplied add-on; otherwise use the coat advisor recommendation.
         addon = args.get("addon_notes") or advice["recommended_addon"]
         summary = (f"Book {service_type} for {pet['name']} on {slot['slot_date']} at {slot['start_time']} with {slot['groomer_name']} "
                    f"(slot {slot_id}, {slot['duration_mins']} mins). Price: Rs {SERVICE_PRICES[service_type]:,}. Add-on: {addon}.")
@@ -308,6 +312,7 @@ class GroomingTools:
             request_id = args.get("request_id") or session_id
             raw_idem = f"{account_id}:{member_id}:{args.get('pet_name', '').lower()}:{args.get('slot_id', '')}:{args.get('service_type', '')}:{request_id}"
             idem_key = hashlib.sha256(raw_idem.encode("utf-8")).hexdigest()[:24]
+            # Task 3(a): Look up the request hash before returning validation errors so a replay can return the existing booking.
             dup = conn.execute("SELECT booking_id, status FROM bookings WHERE idempotency_key = ?", (idem_key,)).fetchone()
             if dup:
                 state = "confirmed" if dup["status"] == "CONFIRMED" else dup["status"].lower()
@@ -323,6 +328,7 @@ class GroomingTools:
             pet, slot = ctx["pet"], ctx["slot"]
             booking_id = f"BK_{uuid.uuid4().hex[:6].upper()}"
             cur = conn.cursor()
+            # Task 3(a): Conditional update prevents claiming a slot that became occupied after validation.
             cur.execute("UPDATE grooming_slots SET is_booked = 1 WHERE slot_id = ? AND is_booked = 0", (slot["slot_id"],))
             if cur.rowcount != 1:  # slot taken in the meantime
                 conn.rollback()
@@ -334,6 +340,7 @@ class GroomingTools:
                 """,
                 (booking_id, idem_key, account_id, member_id, pet["pet_id"], slot["slot_id"], ctx["args"]["service_type"], ctx["addon"], session_date),
             )
+            # Task 3(a): Commit the slot reservation and booking insertion together before reporting success.
             conn.commit()
             return {
                 "status": "SUCCESS",

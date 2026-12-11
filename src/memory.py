@@ -74,6 +74,8 @@ class MemoryManager:
         cur.execute("SELECT * FROM conversation_sessions WHERE session_id = ?", (session_id,))
         row = cur.fetchone()
         if row:
+            # Task 3(d): Restore serialized state and history using the existing session ID.
+            # This lookup assumes the caller supplies the correct session ID; it does not verify member ownership here.
             state = ConversationState.from_json(row["state_json"])
             history = json.loads(row["history_json"])
             summary = row["summary_text"] or ""
@@ -153,6 +155,7 @@ class MemoryManager:
         conn = get_connection(self.db_path)
         cur = conn.cursor()
         cur.execute("SELECT * FROM family_accounts WHERE account_id = ?", (account_id,))
+        # Task 6: Retrieve household details separately from the member record.
         acc = cur.fetchone()
         cur.execute(
             "SELECT * FROM family_members WHERE account_id = ? AND member_id = ?",
@@ -192,6 +195,7 @@ class MemoryManager:
             """,
             (account_id, member_id),
         )
+        # Task 6: Only rows passing the account/member visibility filter are available for subsequent ranking.
         rows = [dict(r) for r in cur.fetchall()]
         conn.close()
 

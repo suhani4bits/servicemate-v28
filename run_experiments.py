@@ -99,6 +99,7 @@ def read_log_since(log_path: str, offset: int, test_case_id: str) -> List[Dict[s
     return rows
 
 
+# Task 3(c): Aggregate logged calls, token counts and latency to compare orchestration cost.
 def case_usage(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     llm = [r for r in rows if r["event_type"] == "llm_call"]
     ok = [r for r in llm if r["payload"]["status"] == "SUCCESS"]
@@ -116,6 +117,7 @@ def case_usage(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
 def run_case(tc: Dict[str, Any], label: str, repeat: int, agent_kwargs: Dict[str, Any], db_path: str,
              logger: TelemetryLogger, pause: float = 0.0) -> Dict[str, Any]:
     test_case_id = f"{label}@r{repeat}:{tc['id']}"
+    # Task 3(d): Enable simulated storage failure for cases that request it.
     tools = GroomingTools(db_path=db_path, simulate_db_error=tc.get("simulate_db_error", False))
 
     def new_agent() -> ServiceMateAgent:
@@ -127,6 +129,7 @@ def run_case(tc: Dict[str, Any], label: str, repeat: int, agent_kwargs: Dict[str
     for turn in tc["turns"]:
         # Task 3(d) - Recreate the agent to exercise recovery from persisted SQLite state.
         if turn == "__SIMULATE_RESTART__":       # a new agent object reloads everything from SQLite
+            # Task 3(d): Replace the agent object while retaining the database and session ID; this is not a full process restart.
             agent = new_agent()
             continue
         out = agent.handle_turn(
@@ -139,9 +142,11 @@ def run_case(tc: Dict[str, Any], label: str, repeat: int, agent_kwargs: Dict[str
 
     keyword = tc["expected_keyword"].lower()
     checked = replies if tc.get("keyword_scope") == "any" else replies[-1:]
+    # Task 3(c): Match the expected keyword in the configured reply scope; this is a proxy for response correctness.
     keyword_ok = any(keyword in r.lower() for r in checked)
     # Task 3(c,d) - Check actual database outcomes as well as response keywords.
     db_failures = check_expected_db(db_path, tc.get("expected_db"))
+    # Task 3(c): A case passes only if its keyword check and all configured database assertions pass.
     record = {
         "case_id": tc["id"], "category": tc["category"], "label": label, "repeat": repeat,
         "passed": keyword_ok and not db_failures, "keyword_ok": keyword_ok, "db_ok": not db_failures,

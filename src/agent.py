@@ -337,6 +337,7 @@ class ServiceMateAgent:
         info = self.memory.get_member_info(account_id, member_id)
         member_name = info["member"].get("display_name", member_id)
 
+        # Task 3(d): Centralize turn completion so replies and updated state are saved before returning.
         def finish(reply: str, trace: List[str], **extra: Any) -> Dict[str, Any]:
             history.extend([{"role": "user", "content": user_message}, {"role": "assistant", "content": reply}])
             self.memory.save_session(state, history, extra.pop("summary", summary_text))
@@ -347,6 +348,7 @@ class ServiceMateAgent:
         pend_ids = {str(v) for v in (state.pending_action or {}).get("args", {}).values() if isinstance(v, str)}
         answer = parse_confirmation(user_message, pend_ids)
         notice = ""
+        # Task 3(d): Discard stale pending requests when the next message is not a recognized confirmation.
         if waiting and answer is None:
             what = (state.pending_action or {}).get("summary") or "the earlier question"
             state.pending_action = state.pending_forget = state.pending_memory_consent = None
@@ -381,6 +383,7 @@ class ServiceMateAgent:
             if answer == "no":
                 state.pending_action = None
                 return finish("Understood—I have cancelled that pending action. No changes were made.", ["confirmation_denied"])
+            # Task 3(a): Execute the stored preview arguments rather than asking the model to reconstruct the confirmed request.
             action = state.pending_action
             t0 = time.perf_counter()
             tool_res = self.tools.execute(action["tool_name"], action["args"], account_id, member_id, session_id, session_date)
@@ -389,6 +392,7 @@ class ServiceMateAgent:
             state.slots = {}
             state.active_intent = None
             state.last_executed_step = state.step_count
+            # Task 3(d): Return the tool result after confirmation rather than inventing a booking outcome.
             return finish(tool_res.get("message", "Action processed."), [f"confirmed_tool:{action['tool_name']}"])
 
         if answer is not None and state.pending_forget:
@@ -462,6 +466,7 @@ class ServiceMateAgent:
 
         for step in range(max_steps):
             step_prompt = assembled_prompt
+            # Task 3(b): Supply observations from earlier tool calls to the next model decision within this turn.
             if scratchpad:
                 step_prompt += "\n\n[REACT_OBSERVATIONS]\n" + "\n".join(scratchpad)
 
@@ -544,6 +549,7 @@ class ServiceMateAgent:
             # Task 3(b) - Feed read-only tool observations into subsequent reasoning steps.
             # Execute read-only tools inside ReAct loop
             if decision.tool_to_call in {"check_slots", "get_pet_and_bookings"}:
+                # Task 3(b): Reuse collected slots while allowing explicit tool arguments to override them.
                 merged_args = {**state.slots, **decision.tool_args.model_dump(exclude_none=True)}
                 t0 = time.perf_counter()
                 obs = self.tools.execute(
@@ -556,6 +562,7 @@ class ServiceMateAgent:
                 )
                 self._log_tool(state, decision.tool_to_call, merged_args, obs, t0, test_case_id)
                 scratchpad.append(f"Tool '{decision.tool_to_call}' returned: {json.dumps(obs)}")
+                # Task 3(c): The baseline returns the lookup result without another reasoning step.
                 if self.mode == "linear_baseline":
                     final_reply = obs.get("message", decision.customer_reply)
                     break
@@ -565,6 +572,7 @@ class ServiceMateAgent:
             final_reply = decision.customer_reply
             break
 
+        # Task 3(b): If the bounded loop ends without a reply, ask for clarification rather than claiming completion.
         if not final_reply:
             final_reply = "I checked your request, but need a bit more detail to proceed. How would you like to continue?"
 

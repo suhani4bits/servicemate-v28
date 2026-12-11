@@ -37,6 +37,7 @@ def test_long_yes_phrase_accepted(agent, say, sql):
     assert len(new_bookings(sql)) == 1
 
 
+# Task 3(a) test: Rejecting confirmation must leave the booking state unchanged.
 def test_decline_changes_nothing(agent, say, sql):
     agent.script.add(book_decision())
     say("Book a Full Groom for Bruno in SLOT_01")
@@ -58,6 +59,7 @@ def test_rules_run_before_asking(agent, say, sql):
     assert "vaccination expired" in out["reply"] and out["state"].pending_action is None and not new_bookings(sql)
 
 
+# Task 3(d) test: Reject a model-generated success claim when no change was executed.
 def test_false_success_text_blocked(agent, say, sql):
     agent.script.add(decision(intent="book_grooming", pet_name="Bruno", customer_reply="Confirmed booking BK_ABC123 for Bruno on 2026-11-20."))
     out = say("Book Bruno")
@@ -86,6 +88,7 @@ def test_other_slot_is_new_request(agent, say, sql):
     assert out["state"].pending_action["args"]["slot_id"] == "SLOT_03" and not new_bookings(sql)
 
 
+# Task 3(b) test: Exercise the retry path when the requested slot is unavailable.
 def test_taken_slot_retries(agent, say):
     agent.script.add(book_decision(slot="SLOT_04"), book_decision(slot="SLOT_03"))             # SLOT_04 is booked
     out = say("Book Bruno a Full Groom on 2026-11-20")
